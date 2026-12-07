@@ -50,6 +50,9 @@ fi
 #   true so nothing but true/false can come out.
 # - rate-limit usage is -1 when the window is absent (distinguishes "absent" from a real 0%).
 # - resets_at is Unix epoch seconds, floored straight into the *_RESET vars.
+# - context usage is the share of the model's full window. Since Claude Code 2.1.336
+#   context_window.used_percentage counts against autoCompactWindow instead (400k here, so
+#   compaction near 367k reads as 92%); it is only the fallback for a payload without tokens.
 # - cost.total_cost_usd is present even when rate_limits is not (credit-billed sessions, e.g.
 #   Fable): kept unfloored since it's a dollar figure, not a percentage.
 parsed=$(jq -r '
@@ -58,7 +61,10 @@ parsed=$(jq -r '
   ((.session_id | strings) // "" | gsub("[[:cntrl:]]";"")),
   ((.effort.level? | strings) // "" | gsub("[[:cntrl:]]";"")), ((.thinking.enabled? // false) == true),
   ((.fast_mode // false) == true), ((.agent.name? | strings) // "" | gsub("[[:cntrl:]]";"")),
-  ((.context_window.used_percentage? | numbers) // 0 | floor), ((.exceeds_200k_tokens // false) == true),
+  ((.context_window | objects | (.total_input_tokens | numbers) as $used
+      | (.context_window_size | numbers | select(. > 0)) as $size | $used * 100 / $size)
+    // (.context_window.used_percentage? | numbers) // 0 | floor),
+  ((.exceeds_200k_tokens // false) == true),
   ((.rate_limits.five_hour.used_percentage? | numbers) // -1 | floor), ((.rate_limits.five_hour.resets_at? | numbers) // 0 | floor),
   ((.rate_limits.seven_day.used_percentage? | numbers) // -1 | floor), ((.rate_limits.seven_day.resets_at? | numbers) // 0 | floor),
   ((.cost.total_cost_usd? | numbers) // 0)

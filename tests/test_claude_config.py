@@ -480,6 +480,20 @@ class Statusline(Fixture):
                 'rate_limits': {'five_hour': {'used_percentage': 30, 'resets_at': now + 9000},
                                 'seven_day': {'used_percentage': 12, 'resets_at': now + 3 * 86400 + 60}}}
 
+    def test_context_usage_is_the_share_of_the_full_window(self):
+        # used_percentage counts against autoCompactWindow, so it differs from the share of the
+        # model's window whenever that setting is smaller; the bar is computed from the tokens.
+        payload = self.full_payload(self.repo())
+        payload['context_window'] = {'total_input_tokens': 250000, 'context_window_size': 1000000,
+                                     'used_percentage': 62}
+        self.assertIn(' 25%', self.render(payload))
+        # Without a usable token count or window size, the reported percentage is shown.
+        for window in ({'used_percentage': 62}, {'total_input_tokens': 250000, 'used_percentage': 62},
+                       {'total_input_tokens': 250000, 'context_window_size': 0, 'used_percentage': 62}):
+            with self.subTest(window=window):
+                payload['context_window'] = window
+                self.assertIn(' 62%', self.render(payload))
+
     def test_layout_fills_wide_panes_and_wraps_narrow_ones(self):
         repo = self.repo()
         (repo / 'file').write_text('changed\n')
